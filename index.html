@@ -100,6 +100,10 @@
       <div class="row" style="margin-top:13px;border-top:1px solid var(--line);padding-top:11px">
         <label class="ck" style="font-weight:600"><input type="checkbox" id="labels">Show labels</label>
       </div>
+      <div class="row">
+        <label for="lang">Label language</label>
+        <select id="lang"></select>
+      </div>
     </div>
 
     <div class="panel">
@@ -168,11 +172,39 @@ const HAND_MODEL = MODELS + "hand_landmarker/hand_landmarker/float16/1/hand_land
 const META = JSON.parse($("meshmeta").textContent);
 
 // ------------------------------ settings ------------------------------
+const LABEL_LANGS = [
+  ["en", "English"],
+  ["es", "Español (Spanish)"],
+  ["fr", "Français (French)"],
+  ["de", "Deutsch (German)"],
+  ["pt", "Português (Portuguese)"],
+  ["it", "Italiano (Italian)"],
+  ["ar", "العربية (Arabic)"],
+  ["hi", "हिन्दी (Hindi)"],
+  ["ur", "اردو (Urdu)"],
+  ["zh", "中文 (Chinese)"],
+  ["ja", "日本語 (Japanese)"],
+  ["ko", "한국어 (Korean)"],
+  ["ru", "Русский (Russian)"],
+  ["tr", "Türkçe (Turkish)"]
+];
+const LANG_CODES = new Set(LABEL_LANGS.map(l => l[0]));
+function detectLang() {
+  const nav = (navigator.language || "en").toLowerCase().split("-")[0];
+  return LANG_CODES.has(nav) ? nav : "en";
+}
+for (const [code, name] of LABEL_LANGS) {
+  const opt = document.createElement("option");
+  opt.value = code; opt.textContent = name;
+  $("lang").appendChild(opt);
+}
+
 const DEFAULTS = { skull: true, brain: false, muscles: false, eyes: true, outline: true, hands: true,
                    style: "xray", bright: 1, real: 0.12, feather: 0.2, reveal: "whole", cut: 0.5, showdata: false,
-                   fs: 1, fw: 1, fh: 1, fd: 1, fx: 0, fy: 0, fz: 0, labels: false };
+                   fs: 1, fw: 1, fh: 1, fd: 1, fx: 0, fy: 0, fz: 0, labels: false, lang: detectLang() };
 let S = Object.assign({}, DEFAULTS);
 try { Object.assign(S, JSON.parse(localStorage.getItem("xr_settings") || "{}")); } catch (e) {}
+if (!LANG_CODES.has(S.lang)) S.lang = "en";
 function save() { try { localStorage.setItem("xr_settings", JSON.stringify(S)); } catch (e) {} }
 const LAYERS = ["skull", "brain", "muscles", "eyes", "outline", "hands"];
 const SLIDERS = ["bright", "real", "feather", "cut", "fs", "fw", "fh", "fd", "fx", "fy", "fz"];
@@ -185,6 +217,7 @@ function syncUI() {
   for (const k of ["fx", "fy", "fz"]) $(k + "v").textContent = (S[k] > 0 ? "+" : "") + S[k].toFixed(1) + " cm";
   $("featherv").textContent = Math.round(S.feather * 100) + "%";
   $("labels").checked = S.labels;
+  $("lang").value = S.lang;
   $("reveal").value = S.reveal; $("showdata").checked = S.showdata; $("data").hidden = !S.showdata;
   $("cutrow").hidden = S.reveal === "whole";
   $("cutlabel").textContent = S.reveal === "lens" ? "Lens size" : "Cut position";
@@ -193,6 +226,7 @@ for (const k of LAYERS) $("L_" + k).onchange = e => { S[k] = e.target.checked; s
 for (const b of $("style").children) b.onclick = () => { S.style = b.dataset.style; save(); syncUI(); applyStyle(); };
 for (const k of SLIDERS) $(k).oninput = e => { S[k] = parseFloat(e.target.value); save(); syncUI(); };
 $("labels").onchange = e => { S.labels = e.target.checked; save(); };
+$("lang").onchange = e => { S.lang = e.target.value; save(); };
 $("reveal").onchange = e => { S.reveal = e.target.value; S.cut = 0.5; save(); syncUI(); };
 $("showdata").onchange = e => { S.showdata = e.target.checked; save(); syncUI(); };
 $("fitreset").onclick = () => { S.fs = S.fw = S.fh = S.fd = 1; S.fx = S.fy = S.fz = 0; save(); syncUI(); };
@@ -482,6 +516,178 @@ function drawHandVeil(g, lms, alpha) {
 }
 
 // ------------------------------ labels ------------------------------
+const LABEL_I18N = {
+  es: {
+    "Frontal bone": "Hueso frontal", "Parietal bone": "Hueso parietal", "Temporal bone": "Hueso temporal",
+    "Occipital bone": "Hueso occipital", "Nasal bone": "Hueso nasal", "Zygomatic bone (cheekbone)": "Hueso cigomático (pómulo)",
+    "Maxilla (upper jaw)": "Maxilar (mandíbula superior)", "Teeth": "Dientes", "Mandible (lower jaw)": "Mandíbula (maxilar inferior)",
+    "Eyeball": "Globo ocular", "Frontal lobe": "Lóbulo frontal", "Parietal lobe": "Lóbulo parietal",
+    "Temporal lobe": "Lóbulo temporal", "Occipital lobe": "Lóbulo occipital", "Cerebellum": "Cerebelo",
+    "Pons (brainstem)": "Puente (tronco encefálico)", "Medulla oblongata": "Bulbo raquídeo",
+    "Frontalis": "Músculo frontal", "Temporalis": "Músculo temporal", "Orbicularis oculi": "Orbicular del ojo",
+    "Nasalis": "Músculo nasal", "Zygomaticus major": "Cigomático mayor", "Masseter": "Masetero",
+    "Orbicularis oris": "Orbicular de los labios", "Depressor anguli oris": "Depresor del ángulo de la boca", "Mentalis": "Mentoniano",
+    "Distal phalanx": "Falange distal", "Middle phalanx": "Falange media", "Proximal phalanx": "Falange proximal",
+    "Metacarpal": "Metacarpiano", "Carpal bones (wrist)": "Huesos del carpo (muñeca)"
+  },
+  fr: {
+    "Frontal bone": "Os frontal", "Parietal bone": "Os pariétal", "Temporal bone": "Os temporal",
+    "Occipital bone": "Os occipital", "Nasal bone": "Os nasal", "Zygomatic bone (cheekbone)": "Os zygomatique (pommette)",
+    "Maxilla (upper jaw)": "Maxillaire (mâchoire sup.)", "Teeth": "Dents", "Mandible (lower jaw)": "Mandibule (mâchoire inf.)",
+    "Eyeball": "Globe oculaire", "Frontal lobe": "Lobe frontal", "Parietal lobe": "Lobe pariétal",
+    "Temporal lobe": "Lobe temporal", "Occipital lobe": "Lobe occipital", "Cerebellum": "Cervelet",
+    "Pons (brainstem)": "Pont (tronc cérébral)", "Medulla oblongata": "Bulbe rachidien",
+    "Frontalis": "Muscle frontal", "Temporalis": "Muscle temporal", "Orbicularis oculi": "Orbiculaire de l'œil",
+    "Nasalis": "Muscle nasal", "Zygomaticus major": "Grand zygomatique", "Masseter": "Masséter",
+    "Orbicularis oris": "Orbiculaire de la bouche", "Depressor anguli oris": "Abaisseur de l'angle de la bouche", "Mentalis": "Mentonnier",
+    "Distal phalanx": "Phalange distale", "Middle phalanx": "Phalange moyenne", "Proximal phalanx": "Phalange proximale",
+    "Metacarpal": "Métacarpien", "Carpal bones (wrist)": "Os du carpe (poignet)"
+  },
+  de: {
+    "Frontal bone": "Stirnbein", "Parietal bone": "Scheitelbein", "Temporal bone": "Schläfenbein",
+    "Occipital bone": "Hinterhauptbein", "Nasal bone": "Nasenbein", "Zygomatic bone (cheekbone)": "Jochbein (Wangenknochen)",
+    "Maxilla (upper jaw)": "Oberkiefer", "Teeth": "Zähne", "Mandible (lower jaw)": "Unterkiefer",
+    "Eyeball": "Augapfel", "Frontal lobe": "Frontallappen", "Parietal lobe": "Parietallappen",
+    "Temporal lobe": "Temporallappen", "Occipital lobe": "Okzipitallappen", "Cerebellum": "Kleinhirn",
+    "Pons (brainstem)": "Brücke (Hirnstamm)", "Medulla oblongata": "Verlängertes Mark",
+    "Frontalis": "Stirnmuskel", "Temporalis": "Schläfenmuskel", "Orbicularis oculi": "Augenringmuskel",
+    "Nasalis": "Nasenmuskel", "Zygomaticus major": "Großer Jochbeinmuskel", "Masseter": "Kaumuskel (Masseter)",
+    "Orbicularis oris": "Mundringmuskel", "Depressor anguli oris": "Mundwinkelherabzieher", "Mentalis": "Kinnmuskel",
+    "Distal phalanx": "Endglied (distale Phalanx)", "Middle phalanx": "Mittelglied (mittlere Phalanx)", "Proximal phalanx": "Grundglied (proximale Phalanx)",
+    "Metacarpal": "Mittelhandknochen", "Carpal bones (wrist)": "Handwurzelknochen"
+  },
+  pt: {
+    "Frontal bone": "Osso frontal", "Parietal bone": "Osso parietal", "Temporal bone": "Osso temporal",
+    "Occipital bone": "Osso occipital", "Nasal bone": "Osso nasal", "Zygomatic bone (cheekbone)": "Osso zigomático (maçã do rosto)",
+    "Maxilla (upper jaw)": "Maxila (mandíbula superior)", "Teeth": "Dentes", "Mandible (lower jaw)": "Mandíbula (maxilar inferior)",
+    "Eyeball": "Globo ocular", "Frontal lobe": "Lobo frontal", "Parietal lobe": "Lobo parietal",
+    "Temporal lobe": "Lobo temporal", "Occipital lobe": "Lobo occipital", "Cerebellum": "Cerebelo",
+    "Pons (brainstem)": "Ponte (tronco encefálico)", "Medulla oblongata": "Bulbo",
+    "Frontalis": "Músculo frontal", "Temporalis": "Músculo temporal", "Orbicularis oculi": "Orbicular do olho",
+    "Nasalis": "Músculo nasal", "Zygomaticus major": "Zigomático maior", "Masseter": "Masseter",
+    "Orbicularis oris": "Orbicular da boca", "Depressor anguli oris": "Depressor do ângulo da boca", "Mentalis": "Mentual",
+    "Distal phalanx": "Falange distal", "Middle phalanx": "Falange média", "Proximal phalanx": "Falange proximal",
+    "Metacarpal": "Metacarpo", "Carpal bones (wrist)": "Ossos do carpo (pulso)"
+  },
+  it: {
+    "Frontal bone": "Osso frontale", "Parietal bone": "Osso parietale", "Temporal bone": "Osso temporale",
+    "Occipital bone": "Osso occipitale", "Nasal bone": "Osso nasale", "Zygomatic bone (cheekbone)": "Osso zigomatico (zigomo)",
+    "Maxilla (upper jaw)": "Mascella superiore", "Teeth": "Denti", "Mandible (lower jaw)": "Mandibola (mascella inf.)",
+    "Eyeball": "Bulbo oculare", "Frontal lobe": "Lobo frontale", "Parietal lobe": "Lobo parietale",
+    "Temporal lobe": "Lobo temporale", "Occipital lobe": "Lobo occipitale", "Cerebellum": "Cervelletto",
+    "Pons (brainstem)": "Ponte (tronco encefalico)", "Medulla oblongata": "Midollo allungato",
+    "Frontalis": "Muscolo frontale", "Temporalis": "Muscolo temporale", "Orbicularis oculi": "Orbicolare dell'occhio",
+    "Nasalis": "Muscolo nasale", "Zygomaticus major": "Grande zigomatico", "Masseter": "Massetere",
+    "Orbicularis oris": "Orbicolare della bocca", "Depressor anguli oris": "Depressore dell'angolo della bocca", "Mentalis": "Mentale",
+    "Distal phalanx": "Falange distale", "Middle phalanx": "Falange media", "Proximal phalanx": "Falange prossimale",
+    "Metacarpal": "Metacarpale", "Carpal bones (wrist)": "Ossa del carpo (polso)"
+  },
+  ar: {
+    "Frontal bone": "العظم الجبهي", "Parietal bone": "العظم الجداري", "Temporal bone": "العظم الصدغي",
+    "Occipital bone": "العظم القذالي", "Nasal bone": "العظم الأنفي", "Zygomatic bone (cheekbone)": "العظم الوجني (عظم الخد)",
+    "Maxilla (upper jaw)": "الفك العلوي", "Teeth": "الأسنان", "Mandible (lower jaw)": "الفك السفلي",
+    "Eyeball": "مقلة العين", "Frontal lobe": "الفص الجبهي", "Parietal lobe": "الفص الجداري",
+    "Temporal lobe": "الفص الصدغي", "Occipital lobe": "الفص القذالي", "Cerebellum": "المخيخ",
+    "Pons (brainstem)": "الجسر (جذع الدماغ)", "Medulla oblongata": "النخاع المستطيل",
+    "Frontalis": "العضلة الجبهية", "Temporalis": "العضلة الصدغية", "Orbicularis oculi": "العضلة الدويرية العينية",
+    "Nasalis": "العضلة الأنفية", "Zygomaticus major": "العضلة الوجنية الكبيرة", "Masseter": "العضلة الماضغة",
+    "Orbicularis oris": "العضلة الدويرية الفموية", "Depressor anguli oris": "خافضة زاوية الفم", "Mentalis": "العضلة الذقنية",
+    "Distal phalanx": "السلامى البعيدة", "Middle phalanx": "السلامى الوسطى", "Proximal phalanx": "السلامى القريبة",
+    "Metacarpal": "عظم المشط", "Carpal bones (wrist)": "عظام الرسغ"
+  },
+  hi: {
+    "Frontal bone": "ललाट अस्थि (माथा)", "Parietal bone": "पाश्विक अस्थि", "Temporal bone": "शंख अस्थि",
+    "Occipital bone": "पश्चकपाल अस्थि", "Nasal bone": "नासा अस्थि (नाक)", "Zygomatic bone (cheekbone)": "गंड अस्थि (गाल की हड्डी)",
+    "Maxilla (upper jaw)": "ऊर्ध्वहनु (ऊपरी जबड़ा)", "Teeth": "दाँत", "Mandible (lower jaw)": "अधोहनु (निचला जबड़ा)",
+    "Eyeball": "नेत्रगोलक", "Frontal lobe": "ललाट पालि", "Parietal lobe": "पाश्विक पालि",
+    "Temporal lobe": "शंख पालि", "Occipital lobe": "पश्चकपाल पालि", "Cerebellum": "अनुमस्तिष्क",
+    "Pons (brainstem)": "पॉन्स (मस्तिष्क स्तंभ)", "Medulla oblongata": "मेडुला ऑब्लांगेटा",
+    "Frontalis": "फ्रंटैलिस पेशी", "Temporalis": "टेम्पोरैलिस पेशी", "Orbicularis oculi": "नेत्र मंडलिका पेशी",
+    "Nasalis": "नासा पेशी", "Zygomaticus major": "जाइगोमैटिकस मेजर", "Masseter": "चर्वण पेशी (मैसेटर)",
+    "Orbicularis oris": "मुख मंडलिका पेशी", "Depressor anguli oris": "डिप्रेसर एंगुली ओरिस", "Mentalis": "मेंटैलिस पेशी",
+    "Distal phalanx": "दूरस्थ अंगुलास्थि", "Middle phalanx": "मध्य अंगुलास्थि", "Proximal phalanx": "समीपस्थ अंगुलास्थि",
+    "Metacarpal": "करभास्थि (हथेली)", "Carpal bones (wrist)": "मणिबंध अस्थियाँ (कलाई)"
+  },
+  ur: {
+    "Frontal bone": "پیشانی کی ہڈی", "Parietal bone": "جداری ہڈی", "Temporal bone": "کنپٹی کی ہڈی",
+    "Occipital bone": "گدی کی ہڈی", "Nasal bone": "ناک کی ہڈی", "Zygomatic bone (cheekbone)": "گال کی ہڈی",
+    "Maxilla (upper jaw)": "اوپری جبڑا", "Teeth": "دانت", "Mandible (lower jaw)": "نچلا جبڑا",
+    "Eyeball": "آنکھ کا ڈھیلا", "Frontal lobe": "پیشانی کا فص", "Parietal lobe": "جداری فص",
+    "Temporal lobe": "صدغی فص", "Occipital lobe": "قذالی فص", "Cerebellum": "دماغچہ",
+    "Pons (brainstem)": "پونز (دماغی تنا)", "Medulla oblongata": "حرام مغز کا بالائی سرا",
+    "Frontalis": "پیشانی کا عضلہ", "Temporalis": "کنپٹی کا عضلہ", "Orbicularis oculi": "آنکھ کا گول عضلہ",
+    "Nasalis": "ناک کا عضلہ", "Zygomaticus major": "رخسار کا بڑا عضلہ", "Masseter": "چبانے کا عضلہ",
+    "Orbicularis oris": "منہ کا گول عضلہ", "Depressor anguli oris": "منہ کے کونے جھکانے والا عضلہ", "Mentalis": "ٹھوڑی کا عضلہ",
+    "Distal phalanx": "انگلی کی آخری ہڈی", "Middle phalanx": "انگلی کی درمیانی ہڈی", "Proximal phalanx": "انگلی کی قریبی ہڈی",
+    "Metacarpal": "ہتھیلی کی ہڈی", "Carpal bones (wrist)": "کلائی کی ہڈیاں"
+  },
+  zh: {
+    "Frontal bone": "额骨", "Parietal bone": "顶骨", "Temporal bone": "颞骨",
+    "Occipital bone": "枕骨", "Nasal bone": "鼻骨", "Zygomatic bone (cheekbone)": "颧骨",
+    "Maxilla (upper jaw)": "上颌骨", "Teeth": "牙齿", "Mandible (lower jaw)": "下颌骨",
+    "Eyeball": "眼球", "Frontal lobe": "额叶", "Parietal lobe": "顶叶",
+    "Temporal lobe": "颞叶", "Occipital lobe": "枕叶", "Cerebellum": "小脑",
+    "Pons (brainstem)": "脑桥（脑干）", "Medulla oblongata": "延髓",
+    "Frontalis": "额肌", "Temporalis": "颞肌", "Orbicularis oculi": "眼轮匝肌",
+    "Nasalis": "鼻肌", "Zygomaticus major": "颧大肌", "Masseter": "咬肌",
+    "Orbicularis oris": "口轮匝肌", "Depressor anguli oris": "降口角肌", "Mentalis": "颏肌",
+    "Distal phalanx": "远节指骨", "Middle phalanx": "中节指骨", "Proximal phalanx": "近节指骨",
+    "Metacarpal": "掌骨", "Carpal bones (wrist)": "腕骨"
+  },
+  ja: {
+    "Frontal bone": "前頭骨", "Parietal bone": "頭頂骨", "Temporal bone": "側頭骨",
+    "Occipital bone": "後頭骨", "Nasal bone": "鼻骨", "Zygomatic bone (cheekbone)": "頬骨",
+    "Maxilla (upper jaw)": "上顎骨", "Teeth": "歯", "Mandible (lower jaw)": "下顎骨",
+    "Eyeball": "眼球", "Frontal lobe": "前頭葉", "Parietal lobe": "頭頂葉",
+    "Temporal lobe": "側頭葉", "Occipital lobe": "後頭葉", "Cerebellum": "小脳",
+    "Pons (brainstem)": "橋（脳幹）", "Medulla oblongata": "延髄",
+    "Frontalis": "前頭筋", "Temporalis": "側頭筋", "Orbicularis oculi": "眼輪筋",
+    "Nasalis": "鼻筋", "Zygomaticus major": "大頬骨筋", "Masseter": "咬筋",
+    "Orbicularis oris": "口輪筋", "Depressor anguli oris": "口角下制筋", "Mentalis": "オトガイ筋",
+    "Distal phalanx": "末節骨", "Middle phalanx": "中節骨", "Proximal phalanx": "基節骨",
+    "Metacarpal": "中手骨", "Carpal bones (wrist)": "手根骨（手首）"
+  },
+  ko: {
+    "Frontal bone": "이마뼈 (전두골)", "Parietal bone": "마루뼈 (두정골)", "Temporal bone": "관자뼈 (측두골)",
+    "Occipital bone": "뒤통수뼈 (후두골)", "Nasal bone": "코뼈 (비골)", "Zygomatic bone (cheekbone)": "광대뼈 (관골)",
+    "Maxilla (upper jaw)": "위턱뼈 (상악골)", "Teeth": "치아", "Mandible (lower jaw)": "아래턱뼈 (하악골)",
+    "Eyeball": "안구", "Frontal lobe": "전두엽", "Parietal lobe": "두정엽",
+    "Temporal lobe": "측두엽", "Occipital lobe": "후두엽", "Cerebellum": "소뇌",
+    "Pons (brainstem)": "다리뇌 (뇌간)", "Medulla oblongata": "숨뇌 (연수)",
+    "Frontalis": "이마근", "Temporalis": "관자근", "Orbicularis oculi": "눈둘레근",
+    "Nasalis": "코근", "Zygomaticus major": "큰광대근", "Masseter": "깨물근 (교근)",
+    "Orbicularis oris": "입둘레근", "Depressor anguli oris": "입꼬리내림근", "Mentalis": "턱끝근",
+    "Distal phalanx": "원위지골 (끝마디뼈)", "Middle phalanx": "중간지골 (중간마디뼈)", "Proximal phalanx": "근위지골 (첫마디뼈)",
+    "Metacarpal": "손허리뼈 (중수골)", "Carpal bones (wrist)": "손목뼈 (수근골)"
+  },
+  ru: {
+    "Frontal bone": "Лобная кость", "Parietal bone": "Теменная кость", "Temporal bone": "Височная кость",
+    "Occipital bone": "Затылочная кость", "Nasal bone": "Носовая кость", "Zygomatic bone (cheekbone)": "Скуловая кость",
+    "Maxilla (upper jaw)": "Верхняя челюсть", "Teeth": "Зубы", "Mandible (lower jaw)": "Нижняя челюсть",
+    "Eyeball": "Глазное яблоко", "Frontal lobe": "Лобная доля", "Parietal lobe": "Теменная доля",
+    "Temporal lobe": "Височная доля", "Occipital lobe": "Затылочная доля", "Cerebellum": "Мозжечок",
+    "Pons (brainstem)": "Мост (ствол мозга)", "Medulla oblongata": "Продолговатый мозг",
+    "Frontalis": "Лобная мышца", "Temporalis": "Височная мышца", "Orbicularis oculi": "Круговая мышца глаза",
+    "Nasalis": "Носовая мышца", "Zygomaticus major": "Большая скуловая мышца", "Masseter": "Жевательная мышца",
+    "Orbicularis oris": "Круговая мышца рта", "Depressor anguli oris": "Мышца, опускающая угол рта", "Mentalis": "Подбородочная мышца",
+    "Distal phalanx": "Дистальная фаланга", "Middle phalanx": "Средняя фаланга", "Proximal phalanx": "Проксимальная фаланга",
+    "Metacarpal": "Пястная кость", "Carpal bones (wrist)": "Кости запястья"
+  },
+  tr: {
+    "Frontal bone": "Alın kemiği", "Parietal bone": "Duvar kemiği (parietal)", "Temporal bone": "Şakak kemiği",
+    "Occipital bone": "Artkafa kemiği", "Nasal bone": "Burun kemiği", "Zygomatic bone (cheekbone)": "Elmacık kemiği",
+    "Maxilla (upper jaw)": "Üst çene kemiği", "Teeth": "Dişler", "Mandible (lower jaw)": "Alt çene kemiği",
+    "Eyeball": "Göz küresi", "Frontal lobe": "Alın lobu", "Parietal lobe": "Parietal lob",
+    "Temporal lobe": "Şakak lobu", "Occipital lobe": "Artkafa lobu", "Cerebellum": "Beyincik",
+    "Pons (brainstem)": "Pons (beyin sapı)", "Medulla oblongata": "Omurilik soğanı",
+    "Frontalis": "Alın kası", "Temporalis": "Şakak kası", "Orbicularis oculi": "Göz çevresi kası",
+    "Nasalis": "Burun kası", "Zygomaticus major": "Büyük elmacık kası", "Masseter": "Çiğneme kası (masseter)",
+    "Orbicularis oris": "Ağız çevresi kası", "Depressor anguli oris": "Ağız köşesini indiren kas", "Mentalis": "Çene ucu kası",
+    "Distal phalanx": "Uç falanks", "Middle phalanx": "Orta falanks", "Proximal phalanx": "Proksimal falanks",
+    "Metacarpal": "Tarak kemiği", "Carpal bones (wrist)": "El bileği kemikleri"
+  }
+};
+function trLabel(id) { return (LABEL_I18N[S.lang] && LABEL_I18N[S.lang][id]) || id; }
 const LABEL_COLOR = { skull: "#d9f0ff", brain: "#ffc2d6", muscles: "#ffb3aa", eyes: "#fff3a8", hands: "#d9f0ff" };
 const HEAD_C = [0, 3.2, -4.8];                    // rough centre of the head, in head coordinates (cm)
 const labelState = {};                            // text -> { side, y } so labels glide instead of jumping
@@ -506,7 +712,7 @@ function collectHeadLabels(lens) {
       if (solid && facing < 0.12) continue;                                                // on the far side
       const s = toScreen(lp);
       if (lens && Math.hypot(s.x - lens.x, s.y - lens.y) > lens.r) continue;
-      if (!best || facing > best.facing) best = { text: L.t, color: LABEL_COLOR[L.layer], ax: s.x, ay: s.y, facing };
+      if (!best || facing > best.facing) best = { id: L.t, text: trLabel(L.t), color: LABEL_COLOR[L.layer], ax: s.x, ay: s.y, facing };
     }
     if (best) out.push(best);
   }
@@ -517,7 +723,8 @@ function layoutLabels(g, items, cx, halfWidth, key, splitX) {
   // two columns beside the subject; each label joins the column on its own side, then they are spread so none overlap
   const cols = { left: [], right: [] };
   for (const it of items) {
-    const st = labelState[key + it.text] || (labelState[key + it.text] = { side: it.ax < splitX ? "left" : "right", y: null, seen: 0 });
+    const k = key + (it.id || it.text);
+    const st = labelState[k] || (labelState[k] = { side: it.ax < splitX ? "left" : "right", y: null, seen: 0 });
     if (st.side === "left" && it.ax > splitX + halfWidth * 0.15) st.side = "right";
     else if (st.side === "right" && it.ax < splitX - halfWidth * 0.15) st.side = "left";
     it.st = st; cols[st.side].push(it);
@@ -574,7 +781,7 @@ function drawLabels(g, lens) {
     const P = rig.pts, at = (a, b, k) => ({ ax: W - (P[a].x + (P[b].x - P[a].x) * k), ay: H - (P[a].y + (P[b].y - P[a].y) * k) });
     const items = [["Distal phalanx", 11, 12, 0.5], ["Middle phalanx", 10, 11, 0.5], ["Proximal phalanx", 9, 10, 0.5],
                    ["Metacarpal", 0, 9, 0.62], ["Carpal bones (wrist)", 0, 9, 0.1]]
-      .map(([text, a, b, k]) => Object.assign({ text, color: LABEL_COLOR.hands }, at(a, b, k)))
+      .map(([text, a, b, k]) => Object.assign({ id: text, text: trLabel(text), color: LABEL_COLOR.hands }, at(a, b, k)))
       .filter(it => !lens || Math.hypot(it.ax - lens.x, it.ay - lens.y) <= lens.r);
     let lo = 1e9, hi = -1e9; for (const p of P) { lo = Math.min(lo, W - p.x); hi = Math.max(hi, W - p.x); }
     // put all of a hand's labels on its outer side, away from the head
